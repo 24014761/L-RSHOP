@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L&amp;R Spaza Shop | Stock List</title>
+<link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<header class="topbar">
+  <a href="index.html" class="brand">
+    <img src="logo.jpeg" alt="L&amp;R Spaza Shop logo" class="logo">
+    <span class="brand-text">L&amp;R Spaza Shop<small>Small Shop, Big Deals!</small></span>
+  </a>
+  <nav>
+    <a href="index.html">Home</a>
+    <a href="index.html#products">What We Sell</a>
+    <a href="index.html#contact">Contact</a>
+    <a href="stock.html" class="active">Stock List</a>
+  </nav>
+</header>
+
+<main class="dashboard container">
+  <div class="page-head">
+    <h1>&#128230; Stock Dashboard</h1>
+    <p>Add items, record sales and see what is running out</p>
+  </div>
+
+  <!-- Summary cards -->
+  <div class="cards">
+    <div class="card green">
+      <div class="icon">&#128722;</div>
+      <div class="label">Items in shop</div>
+      <div class="number" id="statItems">0</div>
+    </div>
+    <div class="card yellow">
+      <div class="icon">&#128230;</div>
+      <div class="label">Units left in stock</div>
+      <div class="number" id="statUnits">0</div>
+    </div>
+    <div class="card green">
+      <div class="icon">&#128176;</div>
+      <div class="label">Units sold (deducted)</div>
+      <div class="number" id="statSold">0</div>
+    </div>
+    <div class="card danger">
+      <div class="icon">&#9888;&#65039;</div>
+      <div class="label">Out of stock</div>
+      <div class="number" id="statOut">0</div>
+    </div>
+  </div>
+
+  <!-- Add item form -->
+  <section class="panel">
+    <h3>&#10133; Add an item</h3>
+    <form id="addForm" class="add-form">
+      <input type="text" id="itemName" placeholder="Item name, e.g. Bread" required>
+      <input type="number" id="itemQty" placeholder="How many?" min="1" required>
+      <button type="submit">Add item</button>
+    </form>
+    <p id="message" class="message"></p>
+  </section>
+
+  <!-- Stock table -->
+  <section class="panel">
+    <h3>&#128203; Stock list</h3>
+    <input type="text" id="search" class="search" placeholder="Search for an item...">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Total received</th>
+            <th>Sold (deducted)</th>
+            <th>Left</th>
+            <th>Status</th>
+            <th>Sell or add stock</th>
+          </tr>
+        </thead>
+        <tbody id="stockBody"></tbody>
+      </table>
+    </div>
+    <p id="emptyText" class="empty">No items yet. Add your first item above.</p>
+  </section>
+</main>
+
+<footer class="footer">
+  <p><strong>THANK YOU FOR SUPPORTING L AND R SPAZA SHOP</strong></p>
+  <p><small>Reg No: 2021/447080/07</small></p>
+</footer>
+
+<script>
+  // Items are saved in this browser so they are still there next time.
+  var STORAGE_KEY = "lr-spaza-stock";
+  var LOW_STOCK = 5; // show "Low stock" when this many or fewer are left
+
+  var items = loadItems();
+
+  var form = document.getElementById("addForm");
+  var nameInput = document.getElementById("itemName");
+  var qtyInput = document.getElementById("itemQty");
+  var message = document.getElementById("message");
+  var searchInput = document.getElementById("search");
+  var tableBody = document.getElementById("stockBody");
+  var emptyText = document.getElementById("emptyText");
+
+  function loadItems() {
+    try {
+      var saved = localStorage.getItem(STORAGE_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveItems() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    } catch (e) {
+      showMessage("Could not save. Your changes will be lost when you close the page.", "error");
+    }
+  }
+
+  function showMessage(text, type) {
+    message.textContent = text;
+    message.className = "message " + type;
+  }
+
+  function left(item) {
+    return item.received - item.sold;
+  }
+
+  function findItem(id) {
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].id === id) return items[i];
+    }
+    return null;
+  }
+
+  // Add a new item, or add more to an item that already exists
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var name = nameInput.value.trim();
+    var qty = parseInt(qtyInput.value, 10);
+
+    if (name === "" || isNaN(qty) || qty < 1) {
+      showMessage("Please type an item name and a number bigger than 0.", "error");
+      return;
+    }
+
+    var existing = null;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].name.toLowerCase() === name.toLowerCase()) existing = items[i];
+    }
+
+    if (existing) {
+      existing.received += qty;
+      showMessage("Added " + qty + " more " + existing.name + ".", "ok");
+    } else {
+      items.push({ id: Date.now(), name: name, received: qty, sold: 0 });
+      showMessage(name + " added to the stock list.", "ok");
+    }
+
+    saveItems();
+    form.reset();
+    nameInput.focus();
+    render();
+  });
+
+  // Sell (deduct) items
+  function sellItem(id, amount) {
+    var item = findItem(id);
+    if (!item) return;
+    if (isNaN(amount) || amount < 1) {
+      showMessage("Type how many were bought (1 or more).", "error");
+      return;
+    }
+    if (amount > left(item)) {
+      showMessage("Only " + left(item) + " " + item.name + " left. You cannot sell " + amount + ".", "error");
+      return;
+    }
+    item.sold += amount;
+    if (left(item) === 0) {
+      showMessage(item.name + " is now OUT OF STOCK.", "error");
+    } else {
+      showMessage("Sold " + amount + " " + item.name + ". " + left(item) + " left.", "ok");
+    }
+    saveItems();
+    render();
+  }
+
+  // Add more stock to an item
+  function restockItem(id, amount) {
+    var item = findItem(id);
+    if (!item) return;
+    if (isNaN(amount) || amount < 1) {
+      showMessage("Type how many new items arrived (1 or more).", "error");
+      return;
+    }
+    item.received += amount;
+    showMessage("Added " + amount + " " + item.name + ". " + left(item) + " left.", "ok");
+    saveItems();
+    render();
+  }
+
+  function deleteItem(id) {
+    var item = findItem(id);
+    if (!item) return;
+    if (!confirm("Remove " + item.name + " from the stock list?")) return;
+    items = items.filter(function (x) { return x.id !== id; });
+    showMessage(item.name + " removed.", "ok");
+    saveItems();
+    render();
+  }
+
+  function makeButton(text, className, onClick) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = text;
+    btn.className = className;
+    btn.addEventListener("click", onClick);
+    return btn;
+  }
+
+  function cell(row, content) {
+    var td = document.createElement("td");
+    if (typeof content === "string" || typeof content === "number") {
+      td.textContent = content;
+    } else {
+      td.appendChild(content);
+    }
+    row.appendChild(td);
+    return td;
+  }
+
+  function render() {
+    // Summary cards
+    var totalLeft = 0, totalSold = 0, outCount = 0;
+    items.forEach(function (item) {
+      totalLeft += left(item);
+      totalSold += item.sold;
+      if (left(item) === 0) outCount++;
+    });
+    document.getElementById("statItems").textContent = items.length;
+    document.getElementById("statUnits").textContent = totalLeft;
+    document.getElementById("statSold").textContent = totalSold;
+    document.getElementById("statOut").textContent = outCount;
+
+    // Table
+    var filter = searchInput.value.trim().toLowerCase();
+    tableBody.innerHTML = "";
+    var shown = 0;
+
+    items.forEach(function (item) {
+      if (filter && item.name.toLowerCase().indexOf(filter) === -1) return;
+      shown++;
+
+      var remaining = left(item);
+      var row = document.createElement("tr");
+      if (remaining === 0) row.className = "out";
+
+      var nameStrong = document.createElement("strong");
+      nameStrong.textContent = item.name;
+      cell(row, nameStrong);
+      cell(row, item.received);
+      cell(row, item.sold);
+      cell(row, remaining);
+
+      var badge = document.createElement("span");
+      if (remaining === 0) {
+        badge.className = "badge outstock";
+        badge.textContent = "OUT OF STOCK";
+      } else if (remaining <= LOW_STOCK) {
+        badge.className = "badge low";
+        badge.textContent = "Low stock";
+      } else {
+        badge.className = "badge in";
+        badge.textContent = "In stock";
+      }
+      cell(row, badge);
+
+      var actions = document.createElement("div");
+      actions.className = "actions";
+
+      var amountInput = document.createElement("input");
+      amountInput.type = "number";
+      amountInput.min = "1";
+      amountInput.value = "1";
+      amountInput.className = "qty-input";
+
+      var sellBtn = makeButton("Sell", "btn-sell", function () {
+        sellItem(item.id, parseInt(amountInput.value, 10));
+      });
+      if (remaining === 0) sellBtn.disabled = true;
+
+      var addBtn = makeButton("Add stock", "btn-add", function () {
+        restockItem(item.id, parseInt(amountInput.value, 10));
+      });
+
+      var delBtn = makeButton("Delete", "btn-delete", function () {
+        deleteItem(item.id);
+      });
+
+      actions.appendChild(amountInput);
+      actions.appendChild(sellBtn);
+      actions.appendChild(addBtn);
+      actions.appendChild(delBtn);
+      cell(row, actions);
+
+      tableBody.appendChild(row);
+    });
+
+    if (items.length === 0) {
+      emptyText.textContent = "No items yet. Add your first item above.";
+      emptyText.style.display = "block";
+    } else if (shown === 0) {
+      emptyText.textContent = "No item matches your search.";
+      emptyText.style.display = "block";
+    } else {
+      emptyText.style.display = "none";
+    }
+  }
+
+  searchInput.addEventListener("input", render);
+
+  render();
+</script>
+
+</body>
+</html>
