@@ -5,9 +5,53 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>L&amp;R Spaza Shop | Stock List</title>
 <link rel="stylesheet" href="style.css">
+<!-- EmailJS: sends the PIN reset code by email -->
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 </head>
 
-<body>
+<body class="locked">
+
+<!-- PIN lock screen -->
+<div id="lockScreen" class="lock-screen" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+  <div class="lock-box">
+    <img src="logo.jpeg" alt="L&amp;R Spaza Shop logo" class="lock-logo">
+    <h1 id="lockTitle">Seller login</h1>
+    <p id="lockText" class="lock-text">Enter your PIN to open the stock dashboard.</p>
+
+    <form id="lockForm" class="lock-form" autocomplete="off" novalidate>
+      <label class="pin-field" data-show="change">
+        <span>Current PIN</span>
+        <input type="password" id="pinCurrent" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off">
+      </label>
+      <label class="pin-field email-field" data-show="create change forgot">
+        <span id="pinEmailLabel">Email address</span>
+        <input type="email" id="pinEmail" autocomplete="email" placeholder="e.g. seller@gmail.com">
+      </label>
+      <label class="pin-field" data-show="reset">
+        <span>6-digit code from your email</span>
+        <input type="text" id="pinCode" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code">
+      </label>
+      <label class="pin-field" data-show="create enter change reset">
+        <span id="pinOneLabel">PIN</span>
+        <input type="password" id="pinOne" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off">
+      </label>
+      <label class="pin-field" data-show="create change reset">
+        <span>Type the PIN again</span>
+        <input type="password" id="pinTwo" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off">
+      </label>
+      <p id="lockMessage" class="message" role="alert"></p>
+      <button type="submit" id="lockSubmit">Open</button>
+      <button type="button" id="lockBack" class="btn-quiet" data-show="change forgot reset">Back</button>
+    </form>
+
+    <div class="lock-links">
+      <a href="index.html">Back to Home page</a>
+      <button type="button" id="forgotPin" class="link-button" data-show="enter">Forgot PIN?</button>
+      <button type="button" id="resendCode" class="link-button" data-show="reset">Send the code again</button>
+      <button type="button" id="wipeAll" class="link-button" data-show="forgot">Can't get the email? Start again</button>
+    </div>
+  </div>
+</div>
 
 <header class="topbar">
   <a href="index.html" class="brand">
@@ -24,103 +68,581 @@
 
 <main class="dashboard container">
   <div class="page-head">
-    <h1>&#128230; Stock Dashboard</h1>
+    <h1>Stock Dashboard</h1>
     <p>Add items, record sales and see what is running out</p>
+    <div class="seller-bar">
+      <button type="button" id="lockNow" class="btn-lock">Lock</button>
+      <button type="button" id="changePin" class="btn-quiet-dark">Change PIN or email</button>
+    </div>
   </div>
 
   <!-- Summary cards -->
   <div class="cards">
     <div class="card green">
-      <div class="icon">&#128722;</div>
       <div class="label">Items in shop</div>
       <div class="number" id="statItems">0</div>
     </div>
     <div class="card yellow">
-      <div class="icon">&#128230;</div>
       <div class="label">Units left in stock</div>
       <div class="number" id="statUnits">0</div>
     </div>
     <div class="card green">
-      <div class="icon">&#128176;</div>
       <div class="label">Units sold (deducted)</div>
       <div class="number" id="statSold">0</div>
     </div>
     <div class="card danger">
-      <div class="icon">&#9888;&#65039;</div>
       <div class="label">Out of stock</div>
       <div class="number" id="statOut">0</div>
+    </div>
+    <div class="card money">
+      <div class="label">Stock value (if all sold)</div>
+      <div class="number" id="statValue">R0.00</div>
+    </div>
+    <div class="card money today">
+      <div class="label">Made today</div>
+      <div class="number" id="statToday">R0.00</div>
     </div>
   </div>
 
   <!-- Add item form -->
   <section class="panel">
-    <h3>&#10133; Add an item</h3>
+    <h3>Add an item</h3>
     <form id="addForm" class="add-form">
-      <input type="text" id="itemName" placeholder="Item name, e.g. Bread" required>
-      <input type="number" id="itemQty" placeholder="How many?" min="1" required>
+      <input type="text" id="itemName" aria-label="Item name" placeholder="Item name, e.g. Bread" required>
+      <input type="number" id="itemQty" aria-label="How many" placeholder="How many?" min="1" required>
+      <input type="number" id="itemPrice" aria-label="Selling price in rand" placeholder="Selling price (R), e.g. 18.50" min="0" step="0.01" required>
       <button type="submit">Add item</button>
     </form>
-    <p id="message" class="message"></p>
+    <p class="hint">Adding an item that is already on the list adds to its stock and updates its price.</p>
+    <p id="message" class="message" role="status" aria-live="polite"></p>
   </section>
 
   <!-- Stock table -->
   <section class="panel">
-    <h3>&#128203; Stock list</h3>
-    <input type="text" id="search" class="search" placeholder="Search for an item...">
-    <div class="table-wrap">
+    <h3>Stock list</h3>
+    <div class="filter-panel">
+      <input type="text" id="search" class="search" aria-label="Search for an item" placeholder="Search for an item...">
+    </div>
+    <div class="table-wrap stock-table">
       <table>
         <thead>
           <tr>
             <th>Item</th>
+            <th>Price</th>
             <th>Total received</th>
             <th>Sold (deducted)</th>
             <th>Left</th>
+            <th>Stock value</th>
             <th>Status</th>
             <th>Sell or add stock</th>
           </tr>
         </thead>
         <tbody id="stockBody"></tbody>
+        <tfoot>
+          <tr>
+            <td colspan="5">Total value of all stock left (if all sold)</td>
+            <td id="tableTotal">R0.00</td>
+            <td colspan="2"></td>
+          </tr>
+        </tfoot>
       </table>
     </div>
     <p id="emptyText" class="empty">No items yet. Add your first item above.</p>
+  </section>
+
+  <!-- Today's sales -->
+  <section class="panel">
+    <h3>Today's sales</h3>
+    <div class="day-total">
+      <div>
+        <div class="day-label">Total made today</div>
+        <div class="day-amount" id="todayTotal">R0.00</div>
+        <div class="day-sub" id="todayCount">No sales yet today</div>
+      </div>
+      <button type="button" id="closeDayBtn" class="btn-close-day">Close the day</button>
+    </div>
+    <div class="table-wrap sales-table">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Item</th>
+            <th>How many</th>
+            <th>Price each</th>
+            <th>Amount</th>
+          </tr>
+        </thead>
+        <tbody id="salesBody"></tbody>
+      </table>
+    </div>
+    <p id="salesEmpty" class="empty">No sales recorded yet. Use the Sell button in the stock list.</p>
+  </section>
+
+  <!-- Past days -->
+  <section class="panel">
+    <h3>Past days</h3>
+    <div class="table-wrap days-table">
+      <table>
+        <thead>
+          <tr>
+            <th>Date closed</th>
+            <th>Units sold</th>
+            <th>What was sold</th>
+            <th>Total made</th>
+          </tr>
+        </thead>
+        <tbody id="daysBody"></tbody>
+      </table>
+    </div>
+    <p id="daysEmpty" class="empty">No closed days yet. Press "Close the day" when you close the spaza.</p>
   </section>
 </main>
 
 <footer class="footer">
   <p><strong>THANK YOU FOR SUPPORTING L AND R SPAZA SHOP</strong></p>
   <p><small>Reg No: 2021/447080/07</small></p>
+  <p class="credit">Website built by <strong>Sitholimela Rudzani</strong></p>
 </footer>
 
 <script>
-  // Items are saved in this browser so they are still there next time.
-  var STORAGE_KEY = "lr-spaza-stock";
+  // ---------- PIN lock ----------
+  // The PIN itself is never saved, only a scrambled (hashed) copy of it.
+
+  // EmailJS settings. Fill these in from your EmailJS account (see the steps
+  // in the instructions). Until they are filled in, "Forgot PIN?" cannot send email.
+  var EMAILJS = {
+    publicKey: "YOUR_PUBLIC_KEY",
+    serviceId: "YOUR_SERVICE_ID",
+    templateId: "YOUR_TEMPLATE_ID"
+  };
+
+  (function () {
+    var PIN_KEY = "lr-spaza-pin";
+    var TRIES_KEY = "lr-spaza-pin-tries";
+    var RESET_KEY = "lr-spaza-reset";
+    var OPEN_KEY = "lr-spaza-open";      // kept only while this tab is open
+    var MAX_TRIES = 5;
+    var WAIT_SECONDS = 30;
+    var IDLE_MINUTES = 10;               // lock again after 10 minutes of no use
+    var CODE_MINUTES = 15;               // reset codes stop working after 15 minutes
+
+    var screen = document.getElementById("lockScreen");
+    var form = document.getElementById("lockForm");
+    var title = document.getElementById("lockTitle");
+    var text = document.getElementById("lockText");
+    var msg = document.getElementById("lockMessage");
+    var submit = document.getElementById("lockSubmit");
+    var current = document.getElementById("pinCurrent");
+    var email = document.getElementById("pinEmail");
+    var code = document.getElementById("pinCode");
+    var one = document.getElementById("pinOne");
+    var two = document.getElementById("pinTwo");
+    var mode = "enter";
+    var busy = false;
+    var idleTimer = null;
+
+    function store(key, value) {
+      try {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      } catch (e) {}
+    }
+    function read(key) {
+      try { return localStorage.getItem(key); } catch (e) { return null; }
+    }
+    function readJSON(key) {
+      try { return JSON.parse(read(key)); } catch (e) { return null; }
+    }
+    function sessionSet(on) {
+      try {
+        if (on) sessionStorage.setItem(OPEN_KEY, "1");
+        else sessionStorage.removeItem(OPEN_KEY);
+      } catch (e) {}
+    }
+    function sessionIsOpen() {
+      try { return sessionStorage.getItem(OPEN_KEY) === "1"; } catch (e) { return false; }
+    }
+
+    function say(textValue, type) {
+      msg.textContent = textValue;
+      msg.className = "message " + (type || "");
+    }
+
+    function randomHex() {
+      var a = new Uint8Array(16);
+      window.crypto.getRandomValues(a);
+      return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+    }
+
+    function randomCode() {
+      var a = new Uint32Array(1);
+      window.crypto.getRandomValues(a);
+      return String(a[0] % 1000000).padStart(6, "0");
+    }
+
+    // Scramble with SHA-256. Falls back to a simpler scramble on very old browsers.
+    function hash(value, salt) {
+      var data = salt + ":" + value;
+      if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+        return window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(data)).then(function (buf) {
+          return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+        });
+      }
+      var h = 2166136261;
+      for (var r = 0; r < 5000; r++) {
+        for (var i = 0; i < data.length; i++) {
+          h ^= data.charCodeAt(i);
+          h = Math.imul(h, 16777619) >>> 0;
+        }
+      }
+      return Promise.resolve("fnv:" + h.toString(16));
+    }
+
+    function savedPin() { return readJSON(PIN_KEY); }
+    function savedEmail() { var p = savedPin(); return p && p.email ? p.email : ""; }
+
+    function validPin(p) { return /^[0-9]{4,6}$/.test(p); }
+    function validEmail(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e); }
+    function sameEmail(a, b) { return a.trim().toLowerCase() === b.trim().toLowerCase(); }
+
+    function emailReady() {
+      return typeof window.emailjs !== "undefined" &&
+        EMAILJS.publicKey.indexOf("YOUR_") !== 0 &&
+        EMAILJS.serviceId.indexOf("YOUR_") !== 0 &&
+        EMAILJS.templateId.indexOf("YOUR_") !== 0;
+    }
+
+    function tries() {
+      return readJSON(TRIES_KEY) || { count: 0, until: 0 };
+    }
+
+    // Count a wrong guess. Returns the message to show.
+    function wrongGuess(what) {
+      var t = tries();
+      t.count += 1;
+      if (t.count >= MAX_TRIES) { t.until = Date.now() + WAIT_SECONDS * 1000; t.count = 0; }
+      store(TRIES_KEY, JSON.stringify(t));
+      if (t.until > Date.now()) return "Too many wrong tries. Wait " + WAIT_SECONDS + " seconds and try again.";
+      var left = MAX_TRIES - t.count;
+      return "Wrong " + what + ". " + left + (left === 1 ? " try" : " tries") + " left before you must wait.";
+    }
+
+    function mustWait() {
+      var t = tries();
+      if (t.until > Date.now()) {
+        say("Too many wrong tries. Wait " + Math.ceil((t.until - Date.now()) / 1000) + " seconds and try again.", "error");
+        return true;
+      }
+      return false;
+    }
+
+    function setMode(newMode) {
+      mode = newMode;
+      form.reset();
+      say("", "");
+      document.querySelectorAll("#lockScreen [data-show]").forEach(function (el) {
+        el.style.display = el.getAttribute("data-show").split(" ").indexOf(mode) !== -1 ? "" : "none";
+      });
+
+      var labels = {
+        create: "Choose a PIN (4 to 6 numbers)",
+        change: "New PIN (4 to 6 numbers)",
+        reset: "New PIN (4 to 6 numbers)",
+        enter: "PIN"
+      };
+      document.getElementById("pinOneLabel").textContent = labels[mode] || "PIN";
+      document.getElementById("pinEmailLabel").textContent =
+        mode === "create" ? "Your email (for when you forget your PIN)" :
+        mode === "change" ? "Email for PIN reset" : "The email you registered with";
+
+      if (mode === "create") {
+        title.textContent = "Create your seller PIN";
+        text.textContent = "Choose a PIN that only the seller knows. If you forget it, a reset code will be sent to your email.";
+        submit.textContent = "Save PIN";
+      } else if (mode === "change") {
+        title.textContent = "Change PIN or email";
+        text.textContent = "Type your current PIN. Then type a new PIN two times, or change your email, or both.";
+        submit.textContent = "Save changes";
+        email.value = savedEmail();
+      } else if (mode === "forgot") {
+        title.textContent = "Forgot PIN";
+        text.textContent = "Type the email you registered with. We will email you a 6-digit code to make a new PIN.";
+        submit.textContent = "Email me a code";
+      } else if (mode === "reset") {
+        title.textContent = "Make a new PIN";
+        text.textContent = "Check your email (also the spam folder) for the 6-digit code. It works for " + CODE_MINUTES + " minutes.";
+        submit.textContent = "Save new PIN";
+      } else {
+        title.textContent = "Seller login";
+        text.textContent = "Enter your PIN to open the stock dashboard.";
+        submit.textContent = "Open";
+      }
+    }
+
+    function focusFirst() {
+      setTimeout(function () {
+        var first = form.querySelector('[data-show]:not([style*="none"]) input');
+        if (first) first.focus();
+      }, 50);
+    }
+
+    function lock(reason) {
+      sessionSet(false);
+      document.body.classList.add("locked");
+      screen.style.display = "";
+      setMode(savedPin() ? "enter" : "create");
+      if (reason) say(reason, "error");
+      focusFirst();
+    }
+
+    function unlock(note) {
+      sessionSet(true);
+      document.body.classList.remove("locked");
+      screen.style.display = "none";
+      resetIdle();
+      if (note) {
+        var m = document.getElementById("message");
+        if (m) { m.textContent = note; m.className = "message ok"; }
+      }
+    }
+
+    function resetIdle() {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(function () {
+        if (!document.body.classList.contains("locked")) lock("Locked because the page was not used for " + IDLE_MINUTES + " minutes.");
+      }, IDLE_MINUTES * 60 * 1000);
+    }
+    ["click", "keydown", "touchstart", "scroll"].forEach(function (ev) {
+      document.addEventListener(ev, function () {
+        if (!document.body.classList.contains("locked")) resetIdle();
+      }, { passive: true });
+    });
+
+    function checkPin(pin) {
+      var saved = savedPin();
+      return hash(pin, saved.salt).then(function (h) { return h === saved.hash; });
+    }
+
+    function savePin(pin, emailValue) {
+      var salt = randomHex();
+      return hash(pin, salt).then(function (h) {
+        store(PIN_KEY, JSON.stringify({ salt: salt, hash: h, email: emailValue.trim() }));
+      });
+    }
+
+    // Make a reset code, keep only a scrambled copy, and email the real code
+    function sendCode() {
+      if (!emailReady()) {
+        say(typeof window.emailjs === "undefined"
+          ? "Could not reach the email service. Check that the phone has internet, then try again."
+          : "Email sending is not set up yet. Ask the person who built the website to add the EmailJS keys.", "error");
+        return Promise.resolve(false);
+      }
+      var c = randomCode();
+      var salt = randomHex();
+      busy = true;
+      submit.disabled = true;
+      say("Sending the code...", "");
+      return hash(c, salt).then(function (h) {
+        return window.emailjs.send(EMAILJS.serviceId, EMAILJS.templateId, {
+          to_email: savedEmail(),
+          code: c,
+          minutes: CODE_MINUTES,
+          shop_name: "L&R Spaza Shop"
+        }, { publicKey: EMAILJS.publicKey }).then(function () {
+          store(RESET_KEY, JSON.stringify({ salt: salt, hash: h, expires: Date.now() + CODE_MINUTES * 60 * 1000 }));
+          return true;
+        });
+      }).catch(function () {
+        say("The email could not be sent. Check the internet connection and try again.", "error");
+        return false;
+      }).then(function (ok) {
+        busy = false;
+        submit.disabled = false;
+        return ok;
+      });
+    }
+
+    function checkCode(value) {
+      var r = readJSON(RESET_KEY);
+      if (!r) return Promise.resolve("none");
+      if (Date.now() > r.expires) return Promise.resolve("expired");
+      return hash(value, r.salt).then(function (h) { return h === r.hash ? "ok" : "wrong"; });
+    }
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (busy) return;
+
+      if (mode === "create") {
+        if (!validEmail(email.value)) { say("Please type a real email address, for example seller@gmail.com.", "error"); email.focus(); return; }
+        if (!validPin(one.value)) { say("Your PIN must be 4 to 6 numbers.", "error"); one.focus(); return; }
+        if (one.value !== two.value) { say("The two PINs are not the same. Please try again.", "error"); two.value = ""; two.focus(); return; }
+        savePin(one.value, email.value).then(function () { unlock("PIN saved. Remember it, and keep your email safe."); });
+        return;
+      }
+
+      if (mode === "forgot") {
+        var saved = savedEmail();
+        if (!saved) {
+          say("No email was registered when this PIN was made, so a code cannot be sent. Use \"Start again\" below.", "error");
+          return;
+        }
+        if (!validEmail(email.value)) { say("Please type your email address.", "error"); email.focus(); return; }
+        if (mustWait()) return;
+        if (!sameEmail(email.value, saved)) { say(wrongGuess("email") + " It must be the email you registered with.", "error"); email.focus(); return; }
+        store(TRIES_KEY, null);
+        sendCode().then(function (ok) {
+          if (!ok) return;
+          setMode("reset");
+          say("A code was sent to " + savedEmail() + ".", "ok");
+          focusFirst();
+        });
+        return;
+      }
+
+      if (mode === "reset") {
+        if (!/^[0-9]{6}$/.test(code.value)) { say("Type the 6-digit code from your email.", "error"); code.focus(); return; }
+        if (!validPin(one.value)) { say("Your new PIN must be 4 to 6 numbers.", "error"); one.focus(); return; }
+        if (one.value !== two.value) { say("The two new PINs are not the same.", "error"); two.value = ""; two.focus(); return; }
+        if (mustWait()) return;
+        checkCode(code.value).then(function (result) {
+          if (result === "expired" || result === "none") {
+            say("That code has expired. Press \"Send the code again\".", "error");
+            return;
+          }
+          if (result === "wrong") { say(wrongGuess("code"), "error"); code.value = ""; code.focus(); return; }
+          store(TRIES_KEY, null);
+          store(RESET_KEY, null);
+          savePin(one.value, savedEmail()).then(function () { unlock("Your new PIN is saved."); });
+        });
+        return;
+      }
+
+      // enter and change both start by checking the PIN
+      if (mustWait()) return;
+      var pinToCheck = mode === "change" ? current.value : one.value;
+      checkPin(pinToCheck).then(function (ok) {
+        var field = mode === "change" ? current : one;
+        if (!ok) { say(wrongGuess("PIN"), "error"); field.value = ""; field.focus(); return; }
+        store(TRIES_KEY, null);
+
+        if (mode === "change") {
+          if (!validEmail(email.value)) { say("Please type a real email address.", "error"); email.focus(); return; }
+          var newPin = one.value || two.value ? one.value : current.value;
+          if (one.value || two.value) {
+            if (!validPin(one.value)) { say("Your new PIN must be 4 to 6 numbers.", "error"); one.focus(); return; }
+            if (one.value !== two.value) { say("The two new PINs are not the same.", "error"); two.value = ""; two.focus(); return; }
+          }
+          savePin(newPin, email.value).then(function () { unlock("Your changes were saved."); });
+          return;
+        }
+        unlock();
+      });
+    });
+
+    document.getElementById("lockBack").addEventListener("click", function () {
+      if (mode === "change" && sessionIsOpen()) unlock();
+      else lock();
+    });
+
+    document.getElementById("lockNow").addEventListener("click", function () { lock(); });
+
+    document.getElementById("changePin").addEventListener("click", function () {
+      document.body.classList.add("locked");
+      screen.style.display = "";
+      setMode("change");
+      focusFirst();
+    });
+
+    document.getElementById("forgotPin").addEventListener("click", function () {
+      setMode("forgot");
+      if (!savedEmail()) say("No email was registered when this PIN was made, so a code cannot be sent. Use \"Start again\" below.", "error");
+      focusFirst();
+    });
+
+    document.getElementById("resendCode").addEventListener("click", function () {
+      if (busy) return;
+      sendCode().then(function (ok) {
+        if (ok) say("A new code was sent to " + savedEmail() + ".", "ok");
+      });
+    });
+
+    // Last resort: erase everything on this device and start again
+    document.getElementById("wipeAll").addEventListener("click", function () {
+      var answer = prompt(
+        "Starting again DELETES all stock, sales and past days saved on this device, and removes the PIN.\n\n" +
+        "Type DELETE to erase everything, or press Cancel to keep it."
+      );
+      if (answer === null) return;
+      if (answer.trim().toUpperCase() !== "DELETE") { say("Nothing was deleted.", "ok"); return; }
+      ["lr-spaza-stock", "lr-spaza-sales", "lr-spaza-days", PIN_KEY, TRIES_KEY, RESET_KEY].forEach(function (k) { store(k, null); });
+      sessionSet(false);
+      location.reload();
+    });
+
+    if (window.emailjs && EMAILJS.publicKey.indexOf("YOUR_") !== 0) {
+      try { window.emailjs.init({ publicKey: EMAILJS.publicKey }); } catch (e) {}
+    }
+
+    // Start: open if this tab was already unlocked, otherwise ask for the PIN
+    if (savedPin() && sessionIsOpen()) unlock();
+    else lock();
+  })();
+</script>
+
+<script>
+  // Everything is saved in this browser so it is still there next time.
+  var STOCK_KEY = "lr-spaza-stock";
+  var SALES_KEY = "lr-spaza-sales";   // sales since the day was last closed
+  var DAYS_KEY = "lr-spaza-days";     // closed days
   var LOW_STOCK = 5; // show "Low stock" when this many or fewer are left
 
-  var items = loadItems();
+  var items = load(STOCK_KEY);
+  var sales = load(SALES_KEY);
+  var days = load(DAYS_KEY);
+
+  // Items saved before prices existed get a price of 0
+  items.forEach(function (item) {
+    if (typeof item.price !== "number" || isNaN(item.price)) item.price = 0;
+  });
 
   var form = document.getElementById("addForm");
   var nameInput = document.getElementById("itemName");
   var qtyInput = document.getElementById("itemQty");
+  var priceInput = document.getElementById("itemPrice");
   var message = document.getElementById("message");
   var searchInput = document.getElementById("search");
   var tableBody = document.getElementById("stockBody");
   var emptyText = document.getElementById("emptyText");
 
-  function loadItems() {
+  function load(key) {
     try {
-      var saved = localStorage.getItem(STORAGE_KEY);
+      var saved = localStorage.getItem(key);
       return saved ? JSON.parse(saved) : [];
     } catch (e) {
       return [];
     }
   }
 
-  function saveItems() {
+  function saveAll() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      localStorage.setItem(STOCK_KEY, JSON.stringify(items));
+      localStorage.setItem(SALES_KEY, JSON.stringify(sales));
+      localStorage.setItem(DAYS_KEY, JSON.stringify(days));
     } catch (e) {
       showMessage("Could not save. Your changes will be lost when you close the page.", "error");
     }
+  }
+
+  // Money is kept in cents so the totals add up exactly
+  function toCents(rand) {
+    return Math.round(rand * 100);
+  }
+
+  function money(cents) {
+    var rand = (cents / 100).toFixed(2);
+    return "R" + rand.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
   }
 
   function showMessage(text, type) {
@@ -132,6 +654,10 @@
     return item.received - item.sold;
   }
 
+  function priceCents(item) {
+    return toCents(item.price);
+  }
+
   function findItem(id) {
     for (var i = 0; i < items.length; i++) {
       if (items[i].id === id) return items[i];
@@ -139,16 +665,33 @@
     return null;
   }
 
+  function timeText(ms) {
+    var d = new Date(ms);
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+
+  function dateText(ms) {
+    var d = new Date(ms);
+    var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear() + ", " + timeText(ms);
+  }
+
   // Add a new item, or add more to an item that already exists
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     var name = nameInput.value.trim();
     var qty = parseInt(qtyInput.value, 10);
+    var price = parseFloat(priceInput.value);
 
     if (name === "" || isNaN(qty) || qty < 1) {
       showMessage("Please type an item name and a number bigger than 0.", "error");
       return;
     }
+    if (isNaN(price) || price < 0) {
+      showMessage("Please type the selling price in rand, for example 18.50.", "error");
+      return;
+    }
+    price = toCents(price) / 100;
 
     var existing = null;
     for (var i = 0; i < items.length; i++) {
@@ -157,19 +700,20 @@
 
     if (existing) {
       existing.received += qty;
-      showMessage("Added " + qty + " more " + existing.name + ".", "ok");
+      existing.price = price;
+      showMessage("Added " + qty + " more " + existing.name + " at " + money(toCents(price)) + " each.", "ok");
     } else {
-      items.push({ id: Date.now(), name: name, received: qty, sold: 0 });
-      showMessage(name + " added to the stock list.", "ok");
+      items.push({ id: Date.now(), name: name, received: qty, sold: 0, price: price });
+      showMessage(name + " added: " + qty + " at " + money(toCents(price)) + " each.", "ok");
     }
 
-    saveItems();
+    saveAll();
     form.reset();
     nameInput.focus();
     render();
   });
 
-  // Sell (deduct) items
+  // Sell (deduct) items and record the sale
   function sellItem(id, amount) {
     var item = findItem(id);
     if (!item) return;
@@ -182,12 +726,16 @@
       return;
     }
     item.sold += amount;
+    var total = priceCents(item) * amount;
+    sales.push({ time: Date.now(), itemId: item.id, name: item.name, qty: amount, priceCents: priceCents(item), totalCents: total });
+
+    var text = "Sold " + amount + " " + item.name + " for " + money(total) + ".";
     if (left(item) === 0) {
-      showMessage(item.name + " is now OUT OF STOCK.", "error");
+      showMessage(text + " " + item.name + " is now OUT OF STOCK.", "error");
     } else {
-      showMessage("Sold " + amount + " " + item.name + ". " + left(item) + " left.", "ok");
+      showMessage(text + " " + left(item) + " left.", "ok");
     }
-    saveItems();
+    saveAll();
     render();
   }
 
@@ -201,7 +749,24 @@
     }
     item.received += amount;
     showMessage("Added " + amount + " " + item.name + ". " + left(item) + " left.", "ok");
-    saveItems();
+    saveAll();
+    render();
+  }
+
+  // Change the selling price of an item
+  function changePrice(id) {
+    var item = findItem(id);
+    if (!item) return;
+    var answer = prompt("New selling price for " + item.name + " (in rand):", item.price.toFixed(2));
+    if (answer === null) return;
+    var price = parseFloat(answer.replace(",", "."));
+    if (isNaN(price) || price < 0) {
+      showMessage("That price was not a number. The price was not changed.", "error");
+      return;
+    }
+    item.price = toCents(price) / 100;
+    showMessage(item.name + " now sells for " + money(priceCents(item)) + ".", "ok");
+    saveAll();
     render();
   }
 
@@ -211,9 +776,33 @@
     if (!confirm("Remove " + item.name + " from the stock list?")) return;
     items = items.filter(function (x) { return x.id !== id; });
     showMessage(item.name + " removed.", "ok");
-    saveItems();
+    saveAll();
     render();
   }
+
+  // Close the day: save today's total and start a new day
+  function closeDay() {
+    if (sales.length === 0) {
+      showMessage("There are no sales to close yet today.", "error");
+      return;
+    }
+    var total = 0, units = 0, perItem = {};
+    sales.forEach(function (s) {
+      total += s.totalCents;
+      units += s.qty;
+      perItem[s.name] = (perItem[s.name] || 0) + s.qty;
+    });
+    if (!confirm("Close the day?\n\nTotal made: " + money(total) + "\nUnits sold: " + units + "\n\nToday's sales will move to Past days.")) return;
+
+    var summary = Object.keys(perItem).map(function (n) { return n + " x" + perItem[n]; }).join(", ");
+    days.unshift({ closedAt: Date.now(), openedAt: sales[0].time, units: units, totalCents: total, summary: summary });
+    sales = [];
+    saveAll();
+    showMessage("Day closed. You made " + money(total) + " today.", "ok");
+    render();
+  }
+
+  document.getElementById("closeDayBtn").addEventListener("click", closeDay);
 
   function makeButton(text, className, onClick) {
     var btn = document.createElement("button");
@@ -237,18 +826,26 @@
 
   function render() {
     // Summary cards
-    var totalLeft = 0, totalSold = 0, outCount = 0;
+    var totalLeft = 0, totalSold = 0, outCount = 0, stockValue = 0, todayTotal = 0, todayUnits = 0;
     items.forEach(function (item) {
       totalLeft += left(item);
       totalSold += item.sold;
+      stockValue += left(item) * priceCents(item);
       if (left(item) === 0) outCount++;
+    });
+    sales.forEach(function (s) {
+      todayTotal += s.totalCents;
+      todayUnits += s.qty;
     });
     document.getElementById("statItems").textContent = items.length;
     document.getElementById("statUnits").textContent = totalLeft;
     document.getElementById("statSold").textContent = totalSold;
     document.getElementById("statOut").textContent = outCount;
+    document.getElementById("statValue").textContent = money(stockValue);
+    document.getElementById("statToday").textContent = money(todayTotal);
+    document.getElementById("tableTotal").textContent = money(stockValue);
 
-    // Table
+    // Stock table
     var filter = searchInput.value.trim().toLowerCase();
     tableBody.innerHTML = "";
     var shown = 0;
@@ -264,9 +861,11 @@
       var nameStrong = document.createElement("strong");
       nameStrong.textContent = item.name;
       cell(row, nameStrong);
+      cell(row, item.price > 0 ? money(priceCents(item)) : "No price");
       cell(row, item.received);
       cell(row, item.sold);
       cell(row, remaining);
+      cell(row, money(remaining * priceCents(item)));
 
       var badge = document.createElement("span");
       if (remaining === 0) {
@@ -289,6 +888,7 @@
       amountInput.min = "1";
       amountInput.value = "1";
       amountInput.className = "qty-input";
+      amountInput.setAttribute("aria-label", "How many " + item.name);
 
       var sellBtn = makeButton("Sell", "btn-sell", function () {
         sellItem(item.id, parseInt(amountInput.value, 10));
@@ -299,6 +899,10 @@
         restockItem(item.id, parseInt(amountInput.value, 10));
       });
 
+      var priceBtn = makeButton("Change price", "btn-delete", function () {
+        changePrice(item.id);
+      });
+
       var delBtn = makeButton("Delete", "btn-delete", function () {
         deleteItem(item.id);
       });
@@ -306,6 +910,7 @@
       actions.appendChild(amountInput);
       actions.appendChild(sellBtn);
       actions.appendChild(addBtn);
+      actions.appendChild(priceBtn);
       actions.appendChild(delBtn);
       cell(row, actions);
 
@@ -321,6 +926,45 @@
     } else {
       emptyText.style.display = "none";
     }
+
+    // Today's sales
+    document.getElementById("todayTotal").textContent = money(todayTotal);
+    document.getElementById("todayCount").textContent = sales.length === 0
+      ? "No sales yet today"
+      : todayUnits + " units sold in " + sales.length + (sales.length === 1 ? " sale" : " sales");
+    document.getElementById("closeDayBtn").disabled = sales.length === 0;
+
+    var salesBody = document.getElementById("salesBody");
+    salesBody.innerHTML = "";
+    sales.slice().reverse().forEach(function (s) {
+      var row = document.createElement("tr");
+      cell(row, timeText(s.time));
+      cell(row, s.name);
+      cell(row, s.qty);
+      cell(row, money(s.priceCents));
+      var amt = document.createElement("strong");
+      amt.textContent = money(s.totalCents);
+      cell(row, amt);
+      salesBody.appendChild(row);
+    });
+    document.getElementById("salesEmpty").style.display = sales.length === 0 ? "block" : "none";
+    document.querySelector(".sales-table").style.display = sales.length === 0 ? "none" : "block";
+
+    // Past days
+    var daysBody = document.getElementById("daysBody");
+    daysBody.innerHTML = "";
+    days.forEach(function (d) {
+      var row = document.createElement("tr");
+      cell(row, dateText(d.closedAt));
+      cell(row, d.units);
+      cell(row, d.summary);
+      var amt = document.createElement("strong");
+      amt.textContent = money(d.totalCents);
+      cell(row, amt);
+      daysBody.appendChild(row);
+    });
+    document.getElementById("daysEmpty").style.display = days.length === 0 ? "block" : "none";
+    document.querySelector(".days-table").style.display = days.length === 0 ? "none" : "block";
   }
 
   searchInput.addEventListener("input", render);
